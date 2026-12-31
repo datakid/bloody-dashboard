@@ -102,22 +102,76 @@ export const twin = {
     return 1;
   },
 
-  bd_project(points, camera, out) {
-    const n = points.length;
-    if (n % 3 !== 0 || camera.length !== 8 || out.length !== n) return 0;
-    const [sinYaw, cosYaw, sinPitch, cosPitch, distance, focal, originX, originY] = camera;
-    for (let i = 0; i < n; i += 3) {
-      const x = points[i];
-      const y = points[i + 1];
-      const z = points[i + 2];
-      const turnedX = x * cosYaw + z * sinYaw;
-      const turnedZ = z * cosYaw - x * sinYaw;
-      const up = y * cosPitch + turnedZ * sinPitch;
-      const depth = larger(turnedZ * cosPitch - y * sinPitch + distance, 0.05);
-      const scale = focal / depth;
-      out[i] = originX + turnedX * scale;
-      out[i + 1] = originY - up * scale;
-      out[i + 2] = depth;
+  bd_flow(source, target, stage, amount, height, gap, nodes, bands) {
+    const links = source.length;
+    const count = stage.length;
+    if (!links || !count || target.length !== links || amount.length !== links) return 0;
+    if (nodes.length !== count * 4 || bands.length !== links * 3) return 0;
+    nodes.fill(0);
+    for (let i = 0; i < links; i += 1) {
+      if (source[i] >= count || target[i] >= count) return 0;
+      nodes[source[i] * 4 + 2] += amount[i];
+      nodes[target[i] * 4 + 3] += amount[i];
+    }
+    let stages = 0;
+    for (let i = 0; i < count; i += 1) {
+      nodes[i * 4 + 1] = larger(nodes[i * 4 + 2], nodes[i * 4 + 3]);
+      if (stage[i] + 1 > stages) stages = stage[i] + 1;
+    }
+    let scale = 0;
+    let found = false;
+    for (let s = 0; s < stages; s += 1) {
+      let total = 0;
+      let seen = 0;
+      for (let i = 0; i < count; i += 1) {
+        if (stage[i] !== s) continue;
+        total += nodes[i * 4 + 1];
+        seen += 1;
+      }
+      if (total > 0) {
+        const fit = (height - gap * (seen - 1)) / total;
+        if (!found || fit < scale) scale = fit;
+        found = true;
+      }
+    }
+    scale = larger(scale, 0);
+    for (let s = 0; s < stages; s += 1) {
+      let used = 0 - gap;
+      for (let i = 0; i < count; i += 1) if (stage[i] === s) used = used + nodes[i * 4 + 1] * scale + gap;
+      let y = (height - used) * 0.5;
+      for (let i = 0; i < count; i += 1) {
+        if (stage[i] !== s) continue;
+        const tall = nodes[i * 4 + 1] * scale;
+        nodes[i * 4] = y;
+        nodes[i * 4 + 1] = tall;
+        nodes[i * 4 + 2] = y;
+        nodes[i * 4 + 3] = y;
+        y = y + tall + gap;
+      }
+    }
+    for (let i = 0; i < links; i += 1) {
+      const a = source[i] * 4 + 2;
+      const b = target[i] * 4 + 3;
+      const thick = amount[i] * scale;
+      bands[i * 3] = nodes[a];
+      bands[i * 3 + 1] = nodes[b];
+      bands[i * 3 + 2] = thick;
+      nodes[a] += thick;
+      nodes[b] += thick;
+    }
+    return 1;
+  },
+
+  bd_drift(ride, riding, bands, at) {
+    const n = riding.length;
+    if (ride.length !== n * 2 || at.length !== n * 2) return 0;
+    for (let i = 0; i < n; i += 1) {
+      const k = riding[i] * 5;
+      if (k + 5 > bands.length) return 0;
+      const t = ride[i * 2];
+      const bend = t * t * (3 - 2 * t);
+      at[i * 2] = bands[k] + (bands[k + 2] - bands[k]) * t;
+      at[i * 2 + 1] = bands[k + 1] + (bands[k + 3] - bands[k + 1]) * bend + ride[i * 2 + 1] * bands[k + 4];
     }
     return 1;
   },

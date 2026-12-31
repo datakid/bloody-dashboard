@@ -4,62 +4,100 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bloody Dashboard</title>
-  <meta name="description" content="Paste your numbers and get bold 2D and 3D charts you can export. A demo with a chart core written in Blood.">
+  <meta name="description" content="Paste a table and watch it flow. A small demo with a chart core written in the Blood programming language.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Hanken+Grotesk:wght@400..800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500..900&family=Onest:wght@400..700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="brand">
-    <h1>Bloody <span>Dashboard</span></h1>
+  <header class="top">
+    <h1 class="brand"><img src="icon.svg" alt="" width="34" height="34">Bloody Dashboard</h1>
+    <div class="tools">
+      <select id="sample" class="button" aria-label="Load a sample"></select>
+      <button id="open-data" class="button" type="button">Your data</button>
+      <button id="theme" class="button" type="button">Night</button>
+      <details id="export" class="export">
+        <summary class="button strong">Export</summary>
+        <div class="menu">
+          <button type="button" data-export="png">Picture <small>PNG</small></button>
+          <button type="button" data-export="svg">Vector <small>SVG</small></button>
+          <button type="button" data-export="video">Animation <small id="video-kind">Video</small></button>
+          <button type="button" data-export="csv">Spreadsheet <small>CSV</small></button>
+          <button type="button" data-export="json">Data <small>JSON</small></button>
+        </div>
+      </details>
+    </div>
   </header>
 
-  <main class="stage">
-    <div class="bar">
+  <main>
+    <section class="flow" aria-label="Flow chart">
       <input id="title" class="title" aria-label="Chart title" maxlength="60" autocomplete="off" spellcheck="false">
-      <div class="tools">
-        <button id="theme" class="button" type="button">Night</button>
-        <details id="export" class="export">
-          <summary class="button strong">Export</summary>
-          <div class="menu">
-            <button type="button" data-export="png">Picture <small>PNG</small></button>
-            <button type="button" data-export="svg">Vector <small>SVG</small></button>
-            <button type="button" data-export="video">Animation <small id="video-kind">Video</small></button>
-            <button type="button" data-export="csv">Spreadsheet <small>CSV</small></button>
-            <button type="button" data-export="json">Data <small>JSON</small></button>
-          </div>
-        </details>
+      <p id="readout" class="readout" aria-live="polite"></p>
+      <div id="view" class="view">
+        <canvas id="chart" tabindex="0" role="img" aria-describedby="readout"></canvas>
+        <div id="tip" class="tip" hidden></div>
       </div>
+    </section>
+
+    <section id="time" class="time" aria-label="Over time">
+      <div class="controls">
+        <button id="play" class="button strong" type="button">Play</button>
+        <button id="whole" class="button" type="button">Show all</button>
+        <button id="motion" class="button" type="button" aria-pressed="false">Pause cells</button>
+      </div>
+      <canvas id="trend" tabindex="0" role="slider" aria-label="Period" aria-valuemin="0"></canvas>
+    </section>
+
+    <div class="linked">
+      <section aria-labelledby="rank-head">
+        <h2 id="rank-head">Where it ends up</h2>
+        <ul id="rank" class="rank"></ul>
+      </section>
+      <section aria-labelledby="dish-head">
+        <h2 id="dish-head">Out of every 100</h2>
+        <div class="dish">
+          <canvas id="cells" aria-hidden="true"></canvas>
+          <ul id="legend" class="legend"></ul>
+        </div>
+      </section>
+      <section id="heat-panel" aria-labelledby="heat-head">
+        <h2 id="heat-head">Quiet and busy times</h2>
+        <div id="heat" class="heat"></div>
+        <p class="note">Each row runs from its own quietest to its own busiest.</p>
+      </section>
     </div>
-    <div class="reading">
-      <p id="readout" aria-live="polite"></p>
-      <div id="series" class="series" role="group" aria-label="Series"></div>
-    </div>
-    <div id="view" class="view">
-      <canvas id="chart" tabindex="0" role="img" aria-describedby="readout hint"></canvas>
-      <div id="tip" class="tip" hidden></div>
-    </div>
-    <p id="hint" class="hint"></p>
-    <div id="picker" class="picker" role="group" aria-label="Chart type"></div>
   </main>
 
-  <section class="data" aria-labelledby="data-heading">
-    <div class="data-head">
-      <h2 id="data-heading">Your data</h2>
-      <label class="button file">Open file<input id="file" type="file" accept=".csv,.tsv,.txt,.json"></label>
+  <section class="core" aria-labelledby="core-head">
+    <div class="core-in">
+      <div>
+        <h2 id="core-head">The part written in Blood</h2>
+        <p id="status"></p>
+        <div id="kernels" class="kernels" role="group" aria-label="Show source"></div>
+        <button id="race" class="button" type="button">Time it on this device</button>
+        <p id="race-result" class="race" role="status"></p>
+      </div>
+      <pre id="code" class="code" tabindex="0" aria-label="Blood source"></pre>
     </div>
-    <textarea id="text" aria-labelledby="data-heading" aria-describedby="message" spellcheck="false" placeholder="Paste cells from a spreadsheet"></textarea>
-    <p id="message" class="message" role="status"></p>
-    <label class="sample">
-      <span>Or try a sample</span>
-      <select id="sample"><option value="">Choose one</option></select>
-    </label>
-    <p id="engine" class="engine"></p>
   </section>
+
+  <footer>This is a demo, not a product. The sample numbers are invented.</footer>
+
+  <dialog id="data" class="data" aria-labelledby="data-head">
+    <form method="dialog">
+      <h2 id="data-head">Your data</h2>
+      <p>Paste rows of From, To, Amount. Add more number columns for more periods. An ordinary table with names down the side works too.</p>
+      <textarea id="text" aria-labelledby="data-head" aria-describedby="message" spellcheck="false"></textarea>
+      <p id="message" class="message" role="status"></p>
+      <div class="data-foot">
+        <label class="button file">Open file<input id="file" type="file" accept=".csv,.tsv,.txt,.json"></label>
+        <button class="button strong">Done</button>
+      </div>
+    </form>
+  </dialog>
 
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
-

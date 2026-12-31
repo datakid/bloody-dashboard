@@ -1,8 +1,6 @@
-import { paintCanvas, toSvg } from "./paint.js";
-import { toCsv } from "./data.js";
+import { modelCsv } from "./data.js";
 
-const SIZE = { width: 1600, height: 900 };
-const VIDEO = { width: 1280, height: 720, seconds: 6, intro: 1.8 };
+const SECONDS = 6;
 
 export const videoType = () => {
   if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return null;
@@ -12,24 +10,16 @@ export const videoType = () => {
 
 const save = (blob, name) => {
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
+  Object.assign(document.createElement("a"), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 };
 
 const canvasOf = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
 
 const record = async (shot, video, onProgress) => {
-  const canvas = canvasOf(VIDEO.width, VIDEO.height);
+  const canvas = canvasOf(1280, 720);
   const g = canvas.getContext("2d");
-  const paint = (seconds) => {
-    const turn = Math.sin((seconds / VIDEO.seconds) * Math.PI * 2) * 0.42;
-    const scene = shot.build({ ...VIDEO, intro: Math.min(1, seconds / VIDEO.intro), turn });
-    paintCanvas(g, scene, canvas.width / scene.width, shot.ground);
-  };
-  paint(0);
+  shot.paint(g, 1280, 0, 0);
   const stream = canvas.captureStream(60);
   const recorder = new MediaRecorder(stream, { mimeType: video.type, videoBitsPerSecond: 12000000 });
   const parts = [];
@@ -40,14 +30,17 @@ const record = async (shot, video, onProgress) => {
   });
   recorder.start();
   const start = performance.now();
+  let before = start;
   try {
     await new Promise((resolve, reject) => {
       const step = () => {
         try {
-          const seconds = (performance.now() - start) / 1000;
-          paint(Math.min(seconds, VIDEO.seconds));
-          onProgress(Math.max(0, Math.ceil(VIDEO.seconds - seconds)));
-          if (seconds < VIDEO.seconds) requestAnimationFrame(step);
+          const now = performance.now();
+          const seconds = (now - start) / 1000;
+          shot.paint(g, 1280, Math.min(1, seconds / 1.6), now - before);
+          before = now;
+          onProgress(Math.max(0, Math.ceil(SECONDS - seconds)));
+          if (seconds < SECONDS) requestAnimationFrame(step);
           else resolve();
         } catch (error) {
           reject(error);
@@ -64,20 +57,20 @@ const record = async (shot, video, onProgress) => {
 };
 
 export const exportAs = async (kind, shot, onProgress) => {
-  const name = shot.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "bloody-chart";
+  const name = shot.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "bloody-flow";
   if (kind === "png") {
-    const canvas = canvasOf(SIZE.width * 2, SIZE.height * 2);
-    const scene = shot.build(SIZE);
-    paintCanvas(canvas.getContext("2d"), scene, canvas.width / scene.width, shot.ground);
+    const canvas = canvasOf(3200, 1800);
+    shot.paint(canvas.getContext("2d"), 3200, 1, 0);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("The browser could not make the picture.");
     save(blob, `${name}.png`);
   }
-  if (kind === "svg") save(new Blob([toSvg(shot.build(SIZE), shot.ground, shot.title)], { type: "image/svg+xml" }), `${name}.svg`);
-  if (kind === "csv") save(new Blob(["\ufeff", toCsv(shot.data)], { type: "text/csv" }), `${name}.csv`);
+  if (kind === "svg") save(new Blob([shot.svg()], { type: "image/svg+xml" }), `${name}.svg`);
+  if (kind === "csv") save(new Blob(["\ufeff", modelCsv(shot.model)], { type: "text/csv" }), `${name}.csv`);
   if (kind === "json") {
-    const { labels, series } = shot.data;
-    save(new Blob([JSON.stringify({ title: shot.title, chart: shot.chart, labels, series }, null, 2)], { type: "application/json" }), `${name}.json`);
+    const { nodes, links, periods } = shot.model;
+    const named = links.map((l) => ({ from: nodes[l.from].name, to: nodes[l.to].name, values: l.values }));
+    save(new Blob([JSON.stringify({ title: shot.title, periods, links: named }, null, 2)], { type: "application/json" }), `${name}.json`);
   }
   if (kind === "video") {
     const video = videoType();
@@ -85,4 +78,3 @@ export const exportAs = async (kind, shot, onProgress) => {
     save(await record(shot, video, onProgress), `${name}.${video.extension}`);
   }
 };
-

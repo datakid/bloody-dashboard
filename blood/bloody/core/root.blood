@@ -97,33 +97,86 @@ pub fn surface(values: [f64], cols: u32, rows: u32, step_x: u32, step_z: u32, mu
     1
 }
 
-pub fn project(points: [f64], camera: [f64], mut out: [f64]) -> u32 {
-    let n: u64 = points.len()
-    if n % 3 != 0 { return 0 }
-    if camera.len() != 8 { return 0 }
-    if out.len() != n { return 0 }
-    let sin_yaw: f64 = camera[0]
-    let cos_yaw: f64 = camera[1]
-    let sin_pitch: f64 = camera[2]
-    let cos_pitch: f64 = camera[3]
-    let distance: f64 = camera[4]
-    let focal: f64 = camera[5]
-    let origin_x: f64 = camera[6]
-    let origin_y: f64 = camera[7]
-    let i: u64 = 0
-    while i < n {
-        let x: f64 = points[i]
-        let y: f64 = points[i + 1]
-        let z: f64 = points[i + 2]
-        let turned_x: f64 = x * cos_yaw + z * sin_yaw
-        let turned_z: f64 = z * cos_yaw - x * sin_yaw
-        let up: f64 = y * cos_pitch + turned_z * sin_pitch
-        let depth: f64 = larger((turned_z * cos_pitch - y * sin_pitch) + distance, 0.05)
-        let scale: f64 = focal / depth
-        out[i] = origin_x + turned_x * scale
-        out[i + 1] = origin_y - up * scale
-        out[i + 2] = depth
-        i += 3
+pub fn flow(source: [u32], target: [u32], stage: [u32], amount: [f64], height: f64, gap: f64, mut nodes: [f64], mut bands: [f64]) -> u32 {
+    let links: u64 = source.len()
+    let count: u64 = stage.len()
+    if links == 0 || count == 0 { return 0 }
+    if target.len() != links || amount.len() != links { return 0 }
+    if nodes.len() != count * 4 || bands.len() != links * 3 { return 0 }
+    let cells: u64 = count * 4
+    for i in 0..cells { nodes[i] = 0.0 }
+    for i in 0..links {
+        let a: u64 = source[i].to_u64()
+        let b: u64 = target[i].to_u64()
+        if a >= count || b >= count { return 0 }
+        nodes[a * 4 + 2] = nodes[a * 4 + 2] + amount[i]
+        nodes[b * 4 + 3] = nodes[b * 4 + 3] + amount[i]
+    }
+    let stages: u64 = 0
+    for i in 0..count {
+        nodes[i * 4 + 1] = larger(nodes[i * 4 + 2], nodes[i * 4 + 3])
+        let after: u64 = stage[i].to_u64() + 1
+        if after > stages { stages = after }
+    }
+    let scale: f64 = 0.0
+    let found: bool = false
+    for s in 0..stages {
+        let total: f64 = 0.0
+        let seen: f64 = 0.0
+        for i in 0..count {
+            if stage[i].to_u64() == s {
+                total = total + nodes[i * 4 + 1]
+                seen = seen + 1.0
+            }
+        }
+        if total > 0.0 {
+            let fit: f64 = (height - gap * (seen - 1.0)) / total
+            if !found || fit < scale { scale = fit }
+            found = true
+        }
+    }
+    scale = larger(scale, 0.0)
+    for s in 0..stages {
+        let used: f64 = 0.0 - gap
+        for i in 0..count {
+            if stage[i].to_u64() == s { used = used + nodes[i * 4 + 1] * scale + gap }
+        }
+        let y: f64 = (height - used) * 0.5
+        for i in 0..count {
+            if stage[i].to_u64() == s {
+                let tall: f64 = nodes[i * 4 + 1] * scale
+                nodes[i * 4] = y
+                nodes[i * 4 + 1] = tall
+                nodes[i * 4 + 2] = y
+                nodes[i * 4 + 3] = y
+                y = y + tall + gap
+            }
+        }
+    }
+    for i in 0..links {
+        let a: u64 = source[i].to_u64()
+        let b: u64 = target[i].to_u64()
+        let thick: f64 = amount[i] * scale
+        bands[i * 3] = nodes[a * 4 + 2]
+        bands[i * 3 + 1] = nodes[b * 4 + 3]
+        bands[i * 3 + 2] = thick
+        nodes[a * 4 + 2] = nodes[a * 4 + 2] + thick
+        nodes[b * 4 + 3] = nodes[b * 4 + 3] + thick
+    }
+    1
+}
+
+pub fn drift(ride: [f64], riding: [u32], bands: [f64], mut at: [f64]) -> u32 {
+    let n: u64 = riding.len()
+    if ride.len() != n * 2 || at.len() != n * 2 { return 0 }
+    for i in 0..n {
+        let k: u64 = riding[i].to_u64() * 5
+        if k + 5 > bands.len() { return 0 }
+        let t: f64 = ride[i * 2]
+        let lane: f64 = ride[i * 2 + 1]
+        let bend: f64 = t * t * (3.0 - 2.0 * t)
+        at[i * 2] = bands[k] + (bands[k + 2] - bands[k]) * t
+        at[i * 2 + 1] = bands[k + 1] + (bands[k + 3] - bands[k + 1]) * bend + lane * bands[k + 4]
     }
     1
 }
@@ -214,8 +267,13 @@ pub fn bd_surface(values: [f64], cols: u32, rows: u32, step_x: u32, step_z: u32,
     surface(values, cols, rows, step_x, step_z, mut out)
 }
 
-@export("bd_project")
-pub fn bd_project(points: [f64], camera: [f64], mut out: [f64]) -> u32 { project(points, camera, mut out) }
+@export("bd_flow")
+pub fn bd_flow(source: [u32], target: [u32], stage: [u32], amount: [f64], height: f64, gap: f64, mut nodes: [f64], mut bands: [f64]) -> u32 {
+    flow(source, target, stage, amount, height, gap, mut nodes, mut bands)
+}
+
+@export("bd_drift")
+pub fn bd_drift(ride: [f64], riding: [u32], bands: [f64], mut at: [f64]) -> u32 { drift(ride, riding, bands, mut at) }
 
 @export("bd_order")
 pub fn bd_order(depth: [f64], mut order: [u32]) -> u32 { order_faces(depth, mut order) }
@@ -229,8 +287,11 @@ pub fn bd_pack(radii: [f64], mut at: [f64], rounds: u32, pull_x: f64, pull_y: f6
 pub fn root(flag: u32) -> u32 {
     if flag == ROOT_TAG {
         let values: [f64; 1] = [1.0]
-        let camera: [f64; 8] = [0.0, 1.0, 0.0, 1.0, 5.0, 1.0, 0.0, 0.0]
-        let point: [f64; 3] = [0.0, 0.0, 0.0]
+        let zero: [u32; 1] = [0]
+        let next: [u32; 1] = [1]
+        let stage: [u32; 2] = [0, 1]
+        let band: [f64; 5] = [0.0, 0.0, 1.0, 0.0, 1.0]
+        let eight: [f64; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
         let six: [f64; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
         let three: [f64; 3] = [0.0, 0.0, 0.0]
         let two: [f64; 2] = [0.0, 0.0]
@@ -238,7 +299,9 @@ pub fn root(flag: u32) -> u32 {
         let order: [u32; 1] = [0]
         let _ = bd_summary(values, mut six)
         let _ = bd_surface(values, 1, 1, 1, 1, mut one)
-        let _ = bd_project(point, camera, mut three)
+        let _ = bd_flow(zero, next, stage, values, 10.0, 1.0, mut eight, mut three)
+        let ride: [f64; 2] = [0.5, 0.5]
+        let _ = bd_drift(ride, zero, band, mut two)
         let _ = bd_order(values, mut order)
         let _ = bd_pack(values, mut two, 1, 1.0, 1.0)
     }

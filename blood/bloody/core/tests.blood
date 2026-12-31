@@ -32,14 +32,42 @@ test "surface refuses a wrong output size" {
     assert surface(values, 2, 1, 4, 1, mut out) == 0
 }
 
-test "project puts the origin at the centre" {
-    let point: [f64; 3] = [0.0, 0.0, 0.0]
-    let camera: [f64; 8] = [0.0, 1.0, 0.0, 1.0, 5.0, 100.0, 320.0, 200.0]
-    let out: [f64; 3] = [0.0, 0.0, 0.0]
-    assert project(point, camera, mut out) == 1
-    assert out[0] == 320.0
-    assert out[1] == 200.0
-    assert out[2] == 5.0
+test "flow stacks two sources into one target" {
+    let source: [u32; 2] = [0, 1]
+    let target: [u32; 2] = [2, 2]
+    let stage: [u32; 3] = [0, 0, 1]
+    let amount: [f64; 2] = [30.0, 10.0]
+    let nodes: [f64; 12] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let bands: [f64; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    assert flow(source, target, stage, amount, 100.0, 20.0, mut nodes, mut bands) == 1
+    assert nodes[0] == 0.0
+    assert nodes[1] == 60.0
+    assert nodes[4] == 80.0
+    assert nodes[8] == 10.0
+    assert nodes[9] == 80.0
+    assert bands[2] == 60.0
+    assert bands[4] == 70.0
+    assert bands[5] == 20.0
+}
+
+test "flow refuses a link to a node that is not there" {
+    let source: [u32; 1] = [0]
+    let target: [u32; 1] = [7]
+    let stage: [u32; 2] = [0, 1]
+    let amount: [f64; 1] = [1.0]
+    let nodes: [f64; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let bands: [f64; 3] = [0.0, 0.0, 0.0]
+    assert flow(source, target, stage, amount, 100.0, 20.0, mut nodes, mut bands) == 0
+}
+
+test "drift puts a cell halfway along its band" {
+    let ride: [f64; 2] = [0.5, 0.5]
+    let riding: [u32; 1] = [0]
+    let bands: [f64; 5] = [0.0, 0.0, 100.0, 40.0, 10.0]
+    let at: [f64; 2] = [0.0, 0.0]
+    assert drift(ride, riding, bands, mut at) == 1
+    assert at[0] == 50.0
+    assert at[1] == 25.0
 }
 
 test "faces are ordered far to near and ties keep their order" {
