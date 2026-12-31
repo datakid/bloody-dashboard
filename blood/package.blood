@@ -1,0 +1,10 @@
+Package {
+    name: "bloody-core"
+    src: "."
+    entry: "bloody.core.root"
+    deps: []
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["bd_*"] }
+}
+
