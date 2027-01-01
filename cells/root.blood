@@ -152,11 +152,6 @@ pub fn sw_frame(style: u32, target: [f64], owner: [u32], mut pos: [f64], mut pix
         pos[j + 2] = v
         let dx = x + wave(time * 0.27 + i.to_f64() * 0.1591549) * 0.005
         let dy = y + wave(time * 0.2 + i.to_f64() * 0.3023944) * 0.005
-        if style == 2 && i % 24 == 0 {
-            let fall = fract(time * 0.8 + r)
-            dx = anchor[owner[i].to_u64() * 3] + wave(fall * 3.0 + time) * 0.006 + (r - 0.5) * 0.024
-            dy = ty + (1.0 - fall * fall) * (0.72 - ty)
-        }
         if style != 0 { dy = dy + sine(time * 3.0 + dx * 14.0) * 0.011 }
         let sx = fw * 0.5 + dx * scale
         let sy = fh * 0.56 - dy * scale
