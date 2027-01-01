@@ -12,12 +12,12 @@ canvas{width:100%;aspect-ratio:16/9;border-radius:14px}small{color:#b9a5ad;font-
 @media(max-width:760px){body{grid-template-columns:1fr}main{order:-1}}
 </style>
 <aside><h1>Bloody<br><b>Dashboard</b></h1><nav id="samples"></nav><input id="title" aria-label="Chart title" maxlength="50"><textarea placeholder="Paste from a spreadsheet" id="text" aria-label="Your data, one name and number per line" spellcheck="false"></textarea><div id="legend"></div><small id="note"></small></aside>
-<main><nav id="kinds"></nav><nav id="cols" aria-label="Column"></nav><canvas id="c" width="1280" height="720"></canvas><nav><button id="png">Save picture</button><button id="copy">Copy picture</button><button id="rec">Record video</button><button id="sort" aria-pressed="false">Largest first</button><button id="light" aria-pressed="false">Light chart</button></nav><small id="stat"></small></main>
+<main><nav id="styles" aria-label="Style"></nav><nav id="kinds" aria-label="Chart"></nav><nav id="cols" aria-label="Column"></nav><canvas id="c" width="1280" height="720"></canvas><nav><button id="png">Save picture</button><button id="copy">Copy picture</button><button id="rec">Record video</button><button id="sort" aria-pressed="false">Largest first</button></nav><small id="stat"></small></main>
 <script>
 const $=(id)=>document.getElementById(id),SLIM=innerWidth<760,W=SLIM?720:1280,H=SLIM?800:720,N=SLIM?90000:200000,MAX=8;
 const COLORS=["#ee3e58","#f2a65a","#f3d9a4","#5fc2b0","#6f9ff0","#b284e0","#e97fb2","#a9b7c0"];
 const SAMPLES={"Blood stock":"O,5919\nA,5025\nB,2082\nAB,919","Paycheck":"Rent,1400\nFood,620\nTransport,260\nSavings,500\nFun,340","Coffee":"Emergency,184\nSurgery,142\nMaternity,97\nRadiology,61\nRecords,17"};
-const KINDS=["Columns","Ring","Cells","Towers","Out of 100"];
+const KINDS=["Columns","Ring","Bubbles","Waterfall","Out of 100"];
 const abgr=(hex)=>{const v=parseInt(hex.slice(1),16);return(0xff000000|((v&255)<<16)|(v&65280)|(v>>16))>>>0};
 let kind=0,focus=99,items=[],x,mem,views,ms=0;
 const alloc=(T,n)=>{const at=x.blood_alloc(n*T.BYTES_PER_ELEMENT,16)>>>0;if(!at)throw Error("out of memory");return{T,at,n}};
@@ -25,10 +25,10 @@ const v=(s)=>new s.T(x.memory.buffer,s.at,s.n);
 const press=(nav,name)=>[...$(nav).children].forEach((b)=>b.setAttribute("aria-pressed",b.textContent===name));
 const button=(parent,label,run)=>{const b=document.createElement("button");b.textContent=label;b.onclick=run;$(parent).append(b);return b};
 const relayout=()=>{const c=items.length;if(!c)return;const total=items.reduce((a,i)=>a+i.value,0);v(views.share).set(items.map((i)=>i.value/total));
-wake();x.sw_layout(kind,views.share.at,c,views.target.at,N*3,views.owner.at,N,views.anchor.at,MAX*3)};
+wake();x.sw_layout(kind,views.share.at,c,views.target.at,N*3,views.owner.at,N,views.anchor.at,MAX*3);if(style===2)pour()};
 const NUM=/^\s*(.+?)(?:\t|;|,|:|\s)\s*[$€£]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*%?\s*$/;
 const num=(c="")=>/^\s*[$€£]?\s*(\d{1,3}(,\d{3})+|\d+)(\.\d+)?\s*%?\s*$/.test(c)?+c.replace(/[^\d.]/g,""):NaN;
-let heads=[],rows=[],col=0,sorted=false,light=false,until=0,running=false;
+let heads=[],rows=[],col=0,sorted=false,style=2,until=0,running=false;
 const read=(text)=>{const lines=text.split("\n").filter((l)=>l.trim()),d=text.includes("\t")?/\t/:text.includes(";")?/;/:/,(?=(?:[^"]*"[^"]*")*[^"]*$)/;
 const cells=(l)=>l.split(d).map((c)=>c.replace(/"/g,"").trim()),first=cells(lines[0]||""),rest=first.slice(1);
 const multi=lines.length>1&&first.length>2&&(rest.every((c)=>isNaN(num(c)))||rest.every((c)=>/^(19|20)\d\d$/.test(c)));
@@ -37,7 +37,7 @@ rows=multi?lines.slice(1).map(cells).map((c)=>({name:c[0],values:heads.map((_,i)
 return!multi&&lines.some((l)=>cells(l).length>2)};
 const group=(list)=>{if(list.length<=MAX)return list;const keep=new Set([...list].sort((a,b)=>b.value-a.value).slice(0,MAX-1));
 return[...list.filter((r)=>keep.has(r)),{name:"Other",value:list.reduce((a,r)=>a+(keep.has(r)?0:r.value),0)}]};
-const remember=()=>{try{localStorage.setItem("bloody",JSON.stringify({title:$("title").value,text:$("text").value,kind,col,sorted,light}))}catch{}};
+const remember=()=>{try{localStorage.setItem("bloody",JSON.stringify({title:$("title").value,text:$("text").value,kind,col,sorted,style}))}catch{}};
 const wake=()=>{until=performance.now()+2600;if(!running){running=true;requestAnimationFrame(tick)}};
 let total=0,unsure=false;
 const show=()=>{const list=rows.map((r)=>({name:r.name,value:r.values[col]})).filter((r)=>r.value>0);
@@ -48,13 +48,22 @@ $("legend").replaceChildren();items.forEach((it,k)=>{const b=button("legend","",
 b.append(Object.assign(document.createElement("span"),{textContent:it.name}),Object.assign(document.createElement("span"),{textContent:Math.round(it.value/total*100)+"%"}))});relayout();remember()};
 const load=()=>{unsure=read($("text").value);if(col>=heads.length)col=0;$("cols").replaceChildren();
 heads.forEach((h,i)=>button("cols",h,()=>{col=i;[...$("cols").children].forEach((b,j)=>b.setAttribute("aria-pressed",i===j));show()}).setAttribute("aria-pressed",i===col));show()};
-const paint=()=>{const dim=(h)=>{const v=parseInt(h.slice(1),16),m=light?0.72:1;return"#"+[v>>16,(v>>8)&255,v&255].map((c)=>Math.round(c*m).toString(16).padStart(2,"0")).join("")};
-return{ground:light?"#fbf7f8":"#140c11",ink:light?"#201118":"#f3e9ec",tones:COLORS.map(dim)}};
-let look;
-const restyle=()=>{look=paint();v(views.colors).set(look.tones.map(abgr));$("sort").setAttribute("aria-pressed",sorted);$("light").setAttribute("aria-pressed",light);wake()};
+const STYLES=["Cells","Anime","Liquid"];
+const LOOKS=[{ink:"#f3e9ec",sky:["#140c11","#140c11"],tones:COLORS},
+{ink:"#1d1020",sky:["#8fd8ff","#fff1d6"],tones:["#ff3b5c","#ff9f1c","#ffd60a","#2ec4b6","#3a86ff","#9b5de5","#ff70a6","#8d99ae"]},
+{ink:"#ffe9ee",sky:["#2a0a16","#0b0408"],tones:["#e5132f","#ff6a3d","#ffb347","#c2185b","#8e24aa","#ff4d6d","#b71c1c","#a1887f"]}];
+let look=LOOKS[2];
+const backdrop=()=>{const c=Object.assign(document.createElement("canvas"),{width:W,height:H}),b=c.getContext("2d"),sky=b.createLinearGradient(0,0,0,H);
+sky.addColorStop(0,look.sky[0]);sky.addColorStop(1,look.sky[1]);b.fillStyle=sky;b.fillRect(0,0,W,H);
+if(style===1){b.fillStyle="#ffffff55";for(let i=0;i<36;i+=2){b.beginPath();b.moveTo(W/2,H*0.62);b.arc(W/2,H*0.62,W,i*Math.PI/18,(i+1)*Math.PI/18);b.fill()}}
+if(style===2){b.fillStyle="#ffffff0a";for(let i=0;i<60;i++)b.fillRect((i*211)%W,0,1+(i%4),H)}
+return b.getImageData(0,0,W,H).data};
+const pour=()=>{const p=v(views.pos),t=v(views.target);for(let i=0;i<N;i++){p[i*3]=t[i*3];p[i*3+1]=0.9+Math.random()*1.3;p[i*3+2]=0}};
+const restyle=()=>{look=LOOKS[style];v(views.colors).set(look.tones.map(abgr));new Uint8ClampedArray(x.memory.buffer,views.back.at,W*H*4).set(backdrop());v(views.pix).set(v(views.back));
+press("styles",STYLES[style]);$("sort").setAttribute("aria-pressed",sorted);wake()};
 const g=$("c").getContext("2d");
-const tick=(t)=>{const yaw=kind===3?Math.sin(t/2600)*0.5:0,start=performance.now();
-x.sw_frame(views.target.at,N*3,views.owner.at,N,views.pos.at,N*3,views.pix.at,W*H,W,H,yaw,t/1000,abgr(look.ground),views.colors.at,items.length,focus,views.anchor.at,MAX*3,views.marks.at,MAX*2);
+const tick=(t)=>{const start=performance.now();
+x.sw_frame(style,views.target.at,N*3,views.owner.at,N,views.pos.at,N*3,views.pix.at,W*H,views.back.at,W*H,views.field.at,W*H/4,views.who.at,W*H/4,W,H,t/1000,views.colors.at,items.length,focus,views.anchor.at,MAX*3,views.marks.at,MAX*2);
 ms=ms*0.95+(performance.now()-start)*0.05;
 g.putImageData(new ImageData(new Uint8ClampedArray(x.memory.buffer,views.pix.at,W*H*4),W,H),0,0);
 g.textAlign="center";g.fillStyle=look.ink;g.font="800 32px system-ui";g.fillText($("title").value,W/2,40);
@@ -62,26 +71,27 @@ g.font="500 16px system-ui";g.fillText((heads[col]?heads[col]+" · ":"")+"Total 
 const m=v(views.marks),used=[];items.map((it,k)=>({it,k,x:Math.min(W-70,Math.max(70,m[k*2])),y:m[k*2+1]})).sort((a,b)=>b.y-a.y).forEach((l)=>{
 for(let i=0;i<8&&used.some((u)=>Math.abs(u.x-l.x)<110&&Math.abs(u.y-l.y)<46);i++)l.y+=l.y>130?-46:46;used.push(l);
 const name=l.it.name.length>13?l.it.name.slice(0,12)+"…":l.it.name;
-g.fillStyle=look.tones[l.k];g.font="800 24px system-ui";g.fillText(l.it.value.toLocaleString(),l.x,l.y-20);g.fillStyle=look.ink;g.font="600 17px system-ui";g.fillText(name,l.x,l.y)});
+g.lineWidth=5;g.lineJoin="round";g.strokeStyle=look.sky[0];g.font="800 24px system-ui";g.strokeText(l.it.value.toLocaleString(),l.x,l.y-20);g.strokeText(name,l.x,l.y);g.fillStyle=style===1?look.ink:look.tones[l.k];g.fillText(l.it.value.toLocaleString(),l.x,l.y-20);g.fillStyle=look.ink;g.font="600 17px system-ui";g.fillText(name,l.x,l.y)});
 $("stat").textContent=`${N.toLocaleString()} cells, moved and drawn by Blood 0.0.29 in ${ms.toFixed(1)} ms a frame on this device. Rests when still. This is a demo.`;
-if(t<until||kind===3)requestAnimationFrame(tick);else running=false};
+if(t<until||style!==0)requestAnimationFrame(tick);else running=false};
 const save=(blob,name)=>{const a=Object.assign(document.createElement("a"),{href:URL.createObjectURL(blob),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)};
 $("png").onclick=()=>$("c").toBlob((b)=>save(b,"bloody.png"));
 $("copy").onclick=async()=>{try{await navigator.clipboard.write([new ClipboardItem({"image/png":new Promise((ok)=>$("c").toBlob(ok))})]);$("copy").textContent="Copied"}catch{$("copy").textContent="Copy not allowed here"}setTimeout(()=>$("copy").textContent="Copy picture",1600)};
 const take=(text,name)=>{$("title").value=name;$("text").value=text;press("samples",name);load()};
 addEventListener("dragover",(e)=>e.preventDefault());addEventListener("drop",async(e)=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)take(await f.text(),f.name.replace(/\.[^.]+$/,""))});
 $("c").width=W;$("c").height=H;$("c").style.aspectRatio=W+"/"+H;
-$("sort").onclick=()=>{sorted=!sorted;restyle();show()};$("light").onclick=()=>{light=!light;restyle();remember()};
+$("sort").onclick=()=>{sorted=!sorted;restyle();show()};
 addEventListener("paste",(e)=>{if(e.target.matches("input,textarea"))return;const t=e.clipboardData.getData("text");if(t.trim())take(t,"My data")});
 $("rec").onclick=()=>{const r=new MediaRecorder($("c").captureStream(60),{videoBitsPerSecond:12e6}),parts=[];r.ondataavailable=(e)=>parts.push(e.data);r.onstop=()=>{save(new Blob(parts,{type:r.mimeType}),r.mimeType.includes("mp4")?"bloody.mp4":"bloody.webm");$("rec").disabled=false};$("rec").disabled=true;r.start();
 KINDS.forEach((_,i)=>setTimeout(()=>$("kinds").children[i].click(),i*2000));setTimeout(()=>r.stop(),10000)};
 (async()=>{x=(await WebAssembly.instantiate(Uint8Array.from(atob("__WASM__"),(c)=>c.charCodeAt(0)),{})).instance.exports;x.__wasm_call_ctors?.();
-views={share:alloc(Float64Array,MAX),target:alloc(Float64Array,N*3),owner:alloc(Uint32Array,N),anchor:alloc(Float64Array,MAX*3),pos:alloc(Float64Array,N*3),pix:alloc(Uint32Array,W*H),colors:alloc(Uint32Array,MAX),marks:alloc(Float64Array,MAX*2)};
-v(views.pix).fill(abgr("#140c11"));const p=v(views.pos);for(let i=0;i<p.length;i++)p[i]=(Math.random()-0.5)*2;
+views={share:alloc(Float64Array,MAX),target:alloc(Float64Array,N*3),owner:alloc(Uint32Array,N),anchor:alloc(Float64Array,MAX*3),pos:alloc(Float64Array,N*3),pix:alloc(Uint32Array,W*H),colors:alloc(Uint32Array,MAX),marks:alloc(Float64Array,MAX*2),back:alloc(Uint32Array,W*H),field:alloc(Uint32Array,W*H/4),who:alloc(Uint32Array,W*H/4)};
+const p=v(views.pos);for(let i=0;i<p.length;i++)p[i]=(Math.random()-0.5)*2;
+STYLES.forEach((name,i)=>button("styles",name,()=>{style=i;restyle();relayout();remember()}));
 KINDS.forEach((name,i)=>button("kinds",name,()=>{kind=i;press("kinds",name);relayout();remember()}));
 Object.entries(SAMPLES).forEach(([name,text])=>button("samples",name,()=>take(text,name)));
 $("text").oninput=()=>{if($("title").value in SAMPLES)$("title").value="My data";press("samples","");load()};$("title").oninput=()=>{wake();remember()};
 let old=null;try{old=JSON.parse(localStorage.getItem("bloody"))}catch{}
-if(old){sorted=!!old.sorted;light=!!old.light;col=old.col|0}restyle();
+if(old){sorted=!!old.sorted;style=old.style??2;col=old.col|0}restyle();
 if(old?.text){kind=old.kind|0;$("title").value=old.title;$("text").value=old.text;load()}else $("samples").children[0].click();$("kinds").children[kind].click()})().catch((e)=>$("stat").textContent="Could not start: "+e.message);
 </script></html>
