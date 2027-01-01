@@ -191,7 +191,7 @@ pub fn sw_frame(style: u32, target: [f64], owner: [u32], mut pos: [f64], mut pix
                 let p = y * w + x
                 if d < t {
                     if style == 1 {
-                        if field[q - 6 * hw - 5] >= t { pix[p] = darken(back[p], 70) }
+                        if field[q - 6 * hw - 5] >= t && x % 6 < 3 && y % 6 < 3 { pix[p] = 4279765013 }
                     } else if d > 2 { pix[p] = blend(back[p], colors[who[q].to_u64()], d * 12) }
                 } else {
                     let o = who[q]
@@ -200,10 +200,9 @@ pub fn sw_frame(style: u32, target: [f64], owner: [u32], mut pos: [f64], mut pix
                     let lit = field[q - 3 * hw - 3] < t
                     let shade = field[q + 4 * hw + 3] < t
                     if style == 1 {
-                        if d < t + 16 { c = 4279765013 }
+                        if d < t + 26 { c = 4279765013 }
                         else if lit { c = lighten(c, 150) }
-                        else if shade { c = darken(c, if x % 6 < 3 && y % 6 < 3 { 140 } else { 70 }) }
-                        else if (x + y + (time * 90.0).to_u64()) % 260 < 22 { c = lighten(c, 70) }
+                        else if field[q + 7 * hw + 5] < t && x % 6 < 3 && y % 6 < 3 { c = darken(c, 190) }
                     } else {
                         let sink = (y * 150 / h).to_u32()
                         c = darken(c, sink)
