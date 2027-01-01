@@ -1,0 +1,9 @@
+Package {
+    name: "swarm"
+    src: "."
+    entry: "swarm.cells.root"
+    deps: []
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["sw_*"] }
+}

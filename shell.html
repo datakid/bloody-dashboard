@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bloody Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,__ICON__">
+<style>
+body{margin:0;min-height:100vh;background:#140c11;color:#f3e9ec;font:600 15px system-ui,sans-serif;display:grid;grid-template-columns:260px 1fr}
+aside{padding:22px;background:#1e1219;display:flex;flex-direction:column;gap:14px}h1{margin:0;font-size:30px;line-height:1}h1 b{color:#ee3e58}
+input{border:0;border-radius:10px;padding:10px 12px;background:#140c11;color:inherit;font:inherit}
+textarea{height:190px;resize:none;border:0;border-radius:10px;padding:12px;background:#140c11;color:inherit;font:inherit;line-height:1.6}
+main{padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}nav{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;color:inherit;background:#2a1a23;border:0;border-radius:20px;padding:9px 16px;cursor:pointer}button[aria-pressed=true]{background:#c9243f}button:focus-visible{outline:2px solid #f3e9ec}
+#legend{display:flex;flex-direction:column;gap:4px}#legend button{display:flex;justify-content:space-between;background:none;border-left:4px solid;border-radius:4px}
+canvas{width:100%;aspect-ratio:16/9;border-radius:14px}small{color:#b9a5ad;font-weight:400}
+@media(max-width:760px){body{grid-template-columns:1fr}main{order:-1}}
+</style>
+<aside><h1>Bloody<br><b>Dashboard</b></h1><nav id="samples"></nav><input id="title" aria-label="Chart title" maxlength="50"><textarea id="text" aria-label="Your data, one name and number per line" spellcheck="false"></textarea><div id="legend"></div><small id="note"></small></aside>
+<main><nav id="kinds"></nav><canvas id="c" width="1280" height="720"></canvas><nav><button id="png">Save picture</button><button id="copy">Copy picture</button><button id="rec">Record video</button></nav><small id="stat"></small></main>
+<script>
+const $=(id)=>document.getElementById(id),SLIM=innerWidth<760,W=SLIM?720:1280,H=SLIM?800:720,N=200000,MAX=8;
+const COLORS=["#ee3e58","#f2a65a","#f3d9a4","#5fc2b0","#6f9ff0","#b284e0","#e97fb2","#a9b7c0"];
+const SAMPLES={"Blood stock":"O,5919\nA,5025\nB,2082\nAB,919","Paycheck":"Rent,1400\nFood,620\nTransport,260\nSavings,500\nFun,340","Coffee":"Emergency,184\nSurgery,142\nMaternity,97\nRadiology,61\nRecords,17"};
+const KINDS=["Columns","Ring","Cells","Towers","Out of 100"];
+const abgr=(hex)=>{const v=parseInt(hex.slice(1),16);return(0xff000000|((v&255)<<16)|(v&65280)|(v>>16))>>>0};
+let kind=0,focus=99,items=[],x,mem,views,ms=0;
+const alloc=(T,n)=>{const at=x.blood_alloc(n*T.BYTES_PER_ELEMENT,16)>>>0;if(!at)throw Error("out of memory");return{T,at,n}};
+const v=(s)=>new s.T(x.memory.buffer,s.at,s.n);
+const press=(nav,name)=>[...$(nav).children].forEach((b)=>b.setAttribute("aria-pressed",b.textContent===name));
+const button=(parent,label,run)=>{const b=document.createElement("button");b.textContent=label;b.onclick=run;$(parent).append(b);return b};
+const relayout=()=>{const c=items.length;if(!c)return;const total=items.reduce((a,i)=>a+i.value,0);v(views.share).set(items.map((i)=>i.value/total));
+x.sw_layout(kind,views.share.at,c,views.target.at,N*3,views.owner.at,N,views.anchor.at,MAX*3)};
+const NUM=/^\s*(.+?)(?:\t|;|,|:|\s)\s*[$€£]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*%?\s*$/;
+const read=(text)=>text.split("\n").map((l)=>l.replace(/"/g,"").match(NUM)).filter(Boolean).map((m)=>({name:m[1].replace(/[,;:\s]+$/,""),value:+m[2].replace(/,/g,"")})).filter((r)=>r.value>0);
+const group=(rows)=>{if(rows.length<=MAX)return rows;const keep=new Set([...rows].sort((a,b)=>b.value-a.value).slice(0,MAX-1));
+return[...rows.filter((r)=>keep.has(r)),{name:"Other",value:rows.reduce((a,r)=>a+(keep.has(r)?0:r.value),0)}]};
+const remember=()=>{try{localStorage.setItem("bloody",JSON.stringify({title:$("title").value,text:$("text").value,kind}))}catch{}};
+const load=()=>{const rows=read($("text").value);
+$("note").textContent=!rows.length?"Paste two columns: a name and a number.":rows.length>MAX?`The ${rows.length-MAX+1} smallest rows are grouped as Other.`:"";
+if(!rows.length)return;items=group(rows);focus=99;views.share.n=items.length;const total=items.reduce((a,i)=>a+i.value,0);
+$("legend").replaceChildren();items.forEach((it,k)=>{it.share=Math.round(it.value/total*100);const b=button("legend","",()=>{focus=focus===k?99:k});
+b.style.borderColor=COLORS[k];b.append(Object.assign(document.createElement("span"),{textContent:it.name}),Object.assign(document.createElement("span"),{textContent:it.share+"%"}))});relayout();remember()};
+const g=$("c").getContext("2d");
+const tick=(t)=>{const yaw=kind===3?Math.sin(t/2600)*0.5:0,start=performance.now();
+x.sw_frame(views.target.at,N*3,views.owner.at,N,views.pos.at,N*3,views.pix.at,W*H,W,H,yaw,t/1000,abgr("#140c11"),views.colors.at,items.length,focus,views.anchor.at,MAX*3,views.marks.at,MAX*2);
+ms=ms*0.95+(performance.now()-start)*0.05;
+g.putImageData(new ImageData(new Uint8ClampedArray(x.memory.buffer,views.pix.at,W*H*4),W,H),0,0);
+g.textAlign="center";g.fillStyle="#f3e9ec";g.font="800 34px system-ui";g.fillText($("title").value,W/2,48);
+const m=v(views.marks),used=[];items.map((it,k)=>({it,k,x:Math.min(W-70,Math.max(70,m[k*2])),y:m[k*2+1]})).sort((a,b)=>b.y-a.y).forEach((l)=>{
+for(let i=0;i<8&&used.some((u)=>Math.abs(u.x-l.x)<110&&Math.abs(u.y-l.y)<46);i++)l.y+=l.y>110?-46:46;used.push(l);
+const name=l.it.name.length>13?l.it.name.slice(0,12)+"…":l.it.name;
+g.fillStyle=COLORS[l.k];g.font="800 24px system-ui";g.fillText(l.it.value.toLocaleString(),l.x,l.y-20);g.fillStyle="#f3e9ec";g.font="600 17px system-ui";g.fillText(name,l.x,l.y)});
+$("stat").textContent=`200,000 cells, moved and drawn by Blood 0.0.29 in ${ms.toFixed(1)} ms a frame on this device. This is a demo.`;requestAnimationFrame(tick)};
+const save=(blob,name)=>{const a=Object.assign(document.createElement("a"),{href:URL.createObjectURL(blob),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)};
+$("png").onclick=()=>$("c").toBlob((b)=>save(b,"bloody.png"));
+$("copy").onclick=async()=>{try{await navigator.clipboard.write([new ClipboardItem({"image/png":new Promise((ok)=>$("c").toBlob(ok))})]);$("copy").textContent="Copied"}catch{$("copy").textContent="Copy not allowed here"}setTimeout(()=>$("copy").textContent="Copy picture",1600)};
+const take=(text,name)=>{$("title").value=name;$("text").value=text;press("samples",name);load()};
+addEventListener("dragover",(e)=>e.preventDefault());addEventListener("drop",async(e)=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)take(await f.text(),f.name.replace(/\.[^.]+$/,""))});
+$("c").width=W;$("c").height=H;$("c").style.aspectRatio=W+"/"+H;
+$("rec").onclick=()=>{const r=new MediaRecorder($("c").captureStream(60),{videoBitsPerSecond:12e6}),parts=[];r.ondataavailable=(e)=>parts.push(e.data);r.onstop=()=>{save(new Blob(parts,{type:r.mimeType}),r.mimeType.includes("mp4")?"bloody.mp4":"bloody.webm");$("rec").disabled=false};$("rec").disabled=true;r.start();
+KINDS.forEach((_,i)=>setTimeout(()=>$("kinds").children[i].click(),i*2000));setTimeout(()=>r.stop(),10000)};
+(async()=>{x=(await WebAssembly.instantiate(Uint8Array.from(atob("__WASM__"),(c)=>c.charCodeAt(0)),{})).instance.exports;x.__wasm_call_ctors?.();
+views={share:alloc(Float64Array,MAX),target:alloc(Float64Array,N*3),owner:alloc(Uint32Array,N),anchor:alloc(Float64Array,MAX*3),pos:alloc(Float64Array,N*3),pix:alloc(Uint32Array,W*H),colors:alloc(Uint32Array,MAX),marks:alloc(Float64Array,MAX*2)};
+v(views.colors).set(COLORS.map(abgr));v(views.pix).fill(abgr("#140c11"));const p=v(views.pos);for(let i=0;i<p.length;i++)p[i]=(Math.random()-0.5)*2;
+KINDS.forEach((name,i)=>button("kinds",name,()=>{kind=i;press("kinds",name);relayout();remember()}));
+Object.entries(SAMPLES).forEach(([name,text])=>button("samples",name,()=>take(text,name)));
+$("text").oninput=()=>{if($("title").value in SAMPLES)$("title").value="My data";press("samples","");load()};$("title").oninput=remember;
+let old=null;try{old=JSON.parse(localStorage.getItem("bloody"))}catch{}
+if(old?.text){kind=old.kind|0;$("title").value=old.title;$("text").value=old.text;load()}else $("samples").children[0].click();$("kinds").children[kind].click();requestAnimationFrame(tick)})().catch((e)=>$("stat").textContent="Could not start: "+e.message);
+</script></html>
