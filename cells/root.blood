@@ -114,11 +114,12 @@ pub fn lighten(c: u32, w: u32) -> u32 { blend(c, 4294967295, w) }
 pub fn darken(c: u32, w: u32) -> u32 { blend(c, 4279765013, w) }
 
 @export("sw_frame")
-pub fn sw_frame(style: u32, target: [f64], owner: [u32], mut pos: [f64], mut pix: [u32], back: [u32], mut field: [u32], mut who: [u32], width: u32, height: u32, time: f64, colors: [u32], focus: u32, anchor: [f64], mut marks: [f64]) -> u32 {
+pub fn sw_frame(style: u32, target: [f64], owner: [u32], mut pos: [f64], mut pix: [u32], back: [u32], mut field: [u32], mut who: [u32], width: u32, height: u32, time: f64, beat: f64, colors: [u32], focus: u32, anchor: [f64], mut marks: [f64]) -> u32 {
     let w = width.to_u64()
     let h = height.to_u64()
     let hw = w / 2
-    if pix.len() != w * h || back.len() != w * h || field.len() != hw * (h / 2) || who.len() != field.len() { return 0 }
+    let paint = pix.len() == w * h
+    if (!paint && pix.len() != 0) || (!paint && style == 0) || back.len() != w * h || field.len() != hw * (h / 2) || who.len() != field.len() { return 0 }
     if style == 0 {
         for p in 0..pix.len() { if pix[p] != back[p] { pix[p] = blend(pix[p], back[p], 150) } }
     } else {
@@ -132,19 +133,19 @@ pub fn sw_frame(style: u32, target: [f64], owner: [u32], mut pos: [f64], mut pix
         let j = i * 3
         let tx = target[j]
         let ty = target[j + 1]
-        let x = pos[j] + (tx - pos[j]) * (0.035 + 0.09 * r)
+        let x = pos[j] + (tx - pos[j]) * (0.035 + 0.09 * r) * beat
         let y = pos[j + 1]
         let v = pos[j + 2]
         if style == 2 && y > ty + 0.004 {
-            v = v + 0.0009 + r * 0.0008
-            y = y - v
+            v = v + (0.0009 + r * 0.0008) * beat
+            y = y - v * beat
             if y < ty { y = ty
                 v = 0.0 }
         } else if style == 1 {
-            v = (v + (ty - y) * (0.012 + 0.02 * r)) * 0.86
-            y = y + v
+            v = (v + (ty - y) * (0.012 + 0.02 * r) * beat) * (1.0 - 0.14 * beat)
+            y = y + v * beat
         } else {
-            y = y + (ty - y) * (0.035 + 0.09 * r)
+            y = y + (ty - y) * (0.035 + 0.09 * r) * beat
             v = 0.0
         }
         pos[j] = x
@@ -179,7 +180,7 @@ pub fn sw_frame(style: u32, target: [f64], owner: [u32], mut pos: [f64], mut pix
             }
         }
     }
-    if style != 0 {
+    if style != 0 && paint {
         for p in 0..pix.len() { pix[p] = back[p] }
         let t: u32 = 12
         for y in 16..(h - 16) {

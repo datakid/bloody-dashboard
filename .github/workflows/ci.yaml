@@ -16,3 +16,4 @@ jobs:
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - run: blood check
       - run: sh build.sh
+      - run: for f in js/*.js; do node --check "$f"; done

@@ -427,13 +427,13 @@
   const tick = (t) => {
     if (CALM && performance.now() > until) { running = false; return; }
     requestAnimationFrame(tick);
-    if (t - last < 13 || !items.length) return;                        // same speed on 120 Hz screens
-    const steps = CALM ? 1 : clamp(Math.min(Math.round((t - last) / 16.7), Math.floor(90 / (ms || 20))), 1, 5); // slow screens catch up
+    if (!items.length) return;
+    const steps = CALM ? 1 : clamp((t - last) / 16.7, 0.25, 3);
     last = t;
     const time = CALM ? 0 : t / 1000, start = performance.now();
-    for (let i = 0; i < steps; i++) x.sw_frame(look.mode, mem.target.at, N * 3, mem.owner.at, N, mem.pos.at, N * 3, mem.pix.at, BW * BH, mem.back.at, BW * BH,
-      mem.field.at, FW * FH, mem.who.at, FW * FH, BW, BH, time * look.tempo, mem.colors.at, items.length, focus, mem.anchor.at, MAX * 3, mem.marks.at, MAX * 2);
-    const cost = (performance.now() - start) / steps; ms = ms ? ms * 0.95 + cost * 0.05 : cost;
+    x.sw_frame(look.mode, mem.target.at, N * 3, mem.owner.at, N, mem.pos.at, N * 3, mem.pix.at, ink ? 0 : BW * BH, mem.back.at, BW * BH,
+      mem.field.at, FW * FH, mem.who.at, FW * FH, BW, BH, time * look.tempo, steps, mem.colors.at, items.length, focus, mem.anchor.at, MAX * 3, mem.marks.at, MAX * 2);
+    const cost = performance.now() - start; ms = ms ? ms * 0.95 + cost * 0.05 : cost;
 
     // Follow the crowd
     const p = view(mem.pos), o = view(mem.owner); let away = 0;

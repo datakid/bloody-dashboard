@@ -16,4 +16,4 @@ Links: `index.html?style=manga|liquid|cells&chart=0..4`. Add `&still` for no mot
 
 Fonts come from Google Fonts; offline, system fonts are used.
 
-Rebuild the core with `sh build.sh`. The rest needs no build. The redesign has not been deployed or pushed to the original GitHub repository.
+Rebuild the core with `sh build.sh`. The rest needs no build.
